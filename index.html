@@ -4,275 +4,178 @@
 <meta charset="utf-8">
 <style>
   * { margin:0; padding:0; box-sizing:border-box; }
-  body { overflow:hidden; background:#000308; }
-  #bg { position:fixed; inset:0; background:radial-gradient(ellipse at 30% 20%, #030d2e 0%, #000818 50%, #000308 100%); }
-  #canvas { display:block; width:100vw; height:100vh; cursor:grab; position:relative; z-index:1; }
-  #canvas:active { cursor:grabbing; }
-  #logo { position:absolute; top:24px; left:50%; transform:translateX(-50%); display:flex; align-items:center; gap:10px; z-index:2; }
-  #logo svg { height:32px; }
-  #logo-text { font-size:22px; font-weight:700; letter-spacing:0.06em; font-family:'Inter Tight','Inter',sans-serif; background:linear-gradient(90deg,#00ac69,#4488ff); -webkit-background-clip:text; -webkit-text-fill-color:transparent; }
-  #tooltip { position:absolute; pointer-events:none; z-index:10; background:rgba(0,8,40,0.92); border:1px solid #00ac69; border-radius:10px; padding:10px 16px; color:#fff; font-size:15px; font-weight:600; font-family:'Inter Tight','Inter',sans-serif; display:none; white-space:nowrap; }
-  #offices-list { position:absolute; right:24px; top:50%; transform:translateY(-50%); display:flex; flex-direction:column; gap:8px; z-index:2; }
-  .office-pill { background:rgba(0,18,80,0.5); border:1px solid rgba(0,172,105,0.35); border-radius:20px; padding:7px 16px; color:rgba(255,255,255,0.85); font-size:12px; font-weight:500; font-family:'Inter Tight','Inter',sans-serif; cursor:pointer; transition:all 0.2s; display:flex; align-items:center; gap:8px; }
-  .office-pill:hover { background:rgba(0,172,105,0.2); border-color:#00ac69; color:#fff; }
-  .office-dot { width:7px; height:7px; border-radius:50%; background:#00ac69; flex-shrink:0; }
-  #hint { position:absolute; bottom:20px; left:50%; transform:translateX(-50%); color:rgba(255,255,255,0.25); font-size:11px; letter-spacing:0.08em; font-family:'Inter Tight','Inter',sans-serif; z-index:2; }
+  body { background:#000308; font-family:'Inter',sans-serif; display:flex; flex-direction:column; align-items:center; justify-content:center; min-height:100vh; gap:20px; }
+  #canvas { display:block; border-radius:16px; width:600px; height:600px; }
+  #status { color:rgba(255,255,255,0.45); font-size:13px; text-align:center; max-width:420px; line-height:1.7; }
+  #bar-wrap { width:320px; height:5px; background:rgba(255,255,255,0.1); border-radius:3px; overflow:hidden; display:none; }
+  #bar { height:100%; width:0%; background:linear-gradient(90deg,#00ac69,#4488ff); transition:width 0.08s; }
+  button { background:rgba(0,18,80,0.7); border:1px solid rgba(0,172,105,0.6); border-radius:24px; padding:11px 32px; color:#fff; font-size:14px; font-weight:600; cursor:pointer; transition:all 0.2s; }
+  button:hover { background:rgba(0,172,105,0.25); border-color:#00ac69; }
+  button:disabled { opacity:0.35; cursor:not-allowed; }
 </style>
 </head>
 <body>
-<div id="bg"></div>
-<canvas id="canvas"></canvas>
-<div id="logo">
-  <svg viewBox="0 0 80 40" xmlns="http://www.w3.org/2000/svg">
-    <defs><linearGradient id="lg" x1="0%" y1="0%" x2="100%" y2="0%"><stop offset="0%" stop-color="#00ac69"/><stop offset="100%" stop-color="#4488ff"/></linearGradient></defs>
-    <path d="M10,20 C10,10 20,5 30,10 C35,12.5 37,17 40,20 C43,23 45,27.5 50,30 C60,35 70,30 70,20 C70,10 60,5 50,10 C45,12.5 43,17 40,20 C37,23 35,27.5 30,30 C20,35 10,30 10,20 Z" fill="none" stroke="url(#lg)" stroke-width="5" stroke-linecap="round"/>
-  </svg>
-  <span id="logo-text">UNLIMITIFY</span>
-</div>
-<div id="tooltip"></div>
-<div id="offices-list"></div>
-<div id="hint">drag to rotate &nbsp;·&nbsp; scroll to zoom</div>
+<canvas id="canvas" width="1080" height="1080"></canvas>
+<div id="status">Loading map...</div>
+<div id="bar-wrap"><div id="bar"></div></div>
+<button id="btn" disabled>⏺ Export 10s Video</button>
 
+<script src="https://cdn.jsdelivr.net/npm/topojson-client@3/dist/topojson-client.min.js"></script>
 <script>
-const OFFICES = [
-  { country:"United States", lat:38.9,  lon:-77.0  },
-  { country:"Mexico",        lat:23.6,  lon:-102.5 },
-  { country:"Brazil",        lat:-14.2, lon:-51.9  },
-  { country:"Canada",        lat:56.1,  lon:-106.3 },
-  { country:"Spain",         lat:40.4,  lon:-3.7   },
-  { country:"Argentina",     lat:-38.4, lon:-63.6  },
-  { country:"Colombia",      lat:4.6,   lon:-74.3  },
+const OFFICES=[
+  {country:"United States",lat:38.9,lon:-77.0},
+  {country:"Mexico",lat:23.6,lon:-102.5},
+  {country:"Brazil",lat:-14.2,lon:-51.9},
+  {country:"Canada",lat:56.1,lon:-106.3},
+  {country:"Spain",lat:40.4,lon:-3.7},
+  {country:"Argentina",lat:-38.4,lon:-63.6},
+  {country:"Colombia",lat:4.6,lon:-74.3},
 ];
 
-const canvas = document.getElementById('canvas');
-const ctx = canvas.getContext('2d');
-const tt = document.getElementById('tooltip');
-const officesList = document.getElementById('offices-list');
+const canvas=document.getElementById('canvas');
+const ctx=canvas.getContext('2d');
+const statusEl=document.getElementById('status');
+const barWrap=document.getElementById('bar-wrap');
+const barEl=document.getElementById('bar');
+const btn=document.getElementById('btn');
+const W=1080,H=1080,cx=W/2,cy=H/2,R=420;
 
-let W, H, R, cx, cy;
-let lon0 = 0;   // globe longitude center (degrees)
-let lat0 = 0;   // globe latitude tilt (degrees)
-let dragging = false, lastX, lastY;
-let zoom = 1.0;
-let autoRotate = true;
-let autoRotateTimeout;
-let stars = [];
-let pulseT = 0;
+let lon0=20, lat0=15, pulseT=0, exporting=false, geo=null;
 
-function resize() {
-  W = canvas.width = window.innerWidth;
-  H = canvas.height = window.innerHeight;
-  cx = W/2; cy = H/2;
-  R = Math.min(W,H)*0.36*zoom;
-  stars = Array.from({length:220}, () => ({
-    x:Math.random()*W, y:Math.random()*H,
-    r:Math.random()*1.4+0.2, a:Math.random()*0.55+0.1,
-    tw:Math.random()*Math.PI*2
-  }));
-}
-window.addEventListener('resize', resize);
-resize();
+function sr(s){const x=Math.sin(s+1)*10000;return x-Math.floor(x);}
+const stars=Array.from({length:280},(_,i)=>({x:sr(i*3)*W,y:sr(i*3+1)*H,r:sr(i*3+2)*2.4+0.3,a:sr(i*3+2)*0.5+0.15}));
 
-// Project lat/lon to screen XY given current globe center lon0/lat0
-// Uses simple orthographic projection
-function project(lat, lon) {
-  const dLon = (lon - lon0) * Math.PI/180;
-  const latR  = lat  * Math.PI/180;
-  const lat0R = lat0 * Math.PI/180;
-
-  // Orthographic projection
-  const cosC = Math.sin(lat0R)*Math.sin(latR) + Math.cos(lat0R)*Math.cos(latR)*Math.cos(dLon);
-  // cosC > 0 means point is on visible hemisphere
-  const x = Math.cos(latR)*Math.sin(dLon);
-  const y = Math.cos(lat0R)*Math.sin(latR) - Math.sin(lat0R)*Math.cos(latR)*Math.cos(dLon);
-  return { sx: cx + x*R, sy: cy - y*R, visible: cosC > 0 };
+function project(lat,lon){
+  const dLon=(lon-lon0)*Math.PI/180,latR=lat*Math.PI/180,lat0R=lat0*Math.PI/180;
+  const cosC=Math.sin(lat0R)*Math.sin(latR)+Math.cos(lat0R)*Math.cos(latR)*Math.cos(dLon);
+  const x=Math.cos(latR)*Math.sin(dLon);
+  const y=Math.cos(lat0R)*Math.sin(latR)-Math.sin(lat0R)*Math.cos(latR)*Math.cos(dLon);
+  return{sx:cx+x*R,sy:cy-y*R,visible:cosC>0.01};
 }
 
-// Animate to bring a lat/lon to center
-function flyTo(lat, lon) {
-  autoRotate = false;
-  clearTimeout(autoRotateTimeout);
-  const startLon = lon0, startLat = lat0;
-  let dLon = lon - startLon;
-  // shortest path
-  while (dLon > 180)  dLon -= 360;
-  while (dLon < -180) dLon += 360;
-  const dLat = lat - startLat;
-  const steps = 80; let step = 0;
-  const ease = t => t<0.5 ? 2*t*t : -1+(4-2*t)*t;
-  function tick() {
-    step++;
-    const t = ease(step/steps);
-    lon0 = startLon + dLon*t;
-    lat0 = startLat + dLat*t;
-    if (step < steps) requestAnimationFrame(tick);
-  }
-  tick();
-  autoRotateTimeout = setTimeout(() => autoRotate = true, 5000);
-}
+function draw(){
+  ctx.fillStyle='#000308'; ctx.fillRect(0,0,W,H);
+  const bg=ctx.createRadialGradient(W*.25,H*.2,0,W*.45,H*.45,W*.9);
+  bg.addColorStop(0,'rgba(3,13,52,0.95)'); bg.addColorStop(1,'rgba(0,0,0,0)');
+  ctx.fillStyle=bg; ctx.fillRect(0,0,W,H);
 
-// Build pills
-OFFICES.forEach(o => {
-  const pill = document.createElement('div');
-  pill.className = 'office-pill';
-  pill.innerHTML = `<div class="office-dot"></div>${o.country}`;
-  pill.addEventListener('click', () => flyTo(o.lat, o.lon));
-  officesList.appendChild(pill);
-});
-
-// Graticule helper
-function drawGratLine(points) {
-  ctx.beginPath();
-  let first = true, prev = null;
-  points.forEach(([lat,lon]) => {
-    const p = project(lat,lon);
-    if (!p.visible) { first=true; return; }
-    if (first) { ctx.moveTo(p.sx,p.sy); first=false; }
-    else ctx.lineTo(p.sx,p.sy);
-  });
-  ctx.stroke();
-}
-
-function drawFrame() {
-  pulseT += 0.04;
-  ctx.clearRect(0,0,W,H);
-
-  // Stars
-  stars.forEach(s => {
-    const tw = 0.85+0.15*Math.sin(s.tw+pulseT*0.5);
-    ctx.beginPath(); ctx.arc(s.x,s.y,s.r*tw,0,Math.PI*2);
-    ctx.fillStyle=`rgba(255,255,255,${s.a*tw})`; ctx.fill();
-  });
-
-  // Nebula
-  [[W*0.15,H*0.25,180,'rgba(0,40,150,0.06)'],[W*0.8,H*0.6,220,'rgba(0,90,70,0.04)'],[W*0.5,H*0.15,150,'rgba(10,0,100,0.05)']].forEach(([nx,ny,nr,nc]) => {
-    const g=ctx.createRadialGradient(nx,ny,0,nx,ny,nr);
-    g.addColorStop(0,nc); g.addColorStop(1,'rgba(0,0,0,0)');
+  [[W*.12,H*.22,340,'rgba(0,40,160,0.09)'],[W*.82,H*.68,400,'rgba(0,80,60,0.07)'],[W*.58,H*.1,260,'rgba(15,0,120,0.08)']].forEach(([nx,ny,nr,nc])=>{
+    const g=ctx.createRadialGradient(nx,ny,0,nx,ny,nr); g.addColorStop(0,nc); g.addColorStop(1,'rgba(0,0,0,0)');
     ctx.beginPath(); ctx.arc(nx,ny,nr,0,Math.PI*2); ctx.fillStyle=g; ctx.fill();
   });
 
-  // Globe fill
-  const gGlobe=ctx.createRadialGradient(cx-R*0.25,cy-R*0.3,R*0.1,cx,cy,R);
-  gGlobe.addColorStop(0,'#0d2060'); gGlobe.addColorStop(0.6,'#050e35'); gGlobe.addColorStop(1,'#020818');
-  ctx.beginPath(); ctx.arc(cx,cy,R,0,Math.PI*2); ctx.fillStyle=gGlobe; ctx.fill();
+  stars.forEach(s=>{
+    const tw=0.82+0.18*Math.sin(s.a*10+pulseT*0.4);
+    ctx.beginPath(); ctx.arc(s.x,s.y,s.r*tw,0,Math.PI*2);
+    ctx.fillStyle=`rgba(255,255,255,${(s.a*tw).toFixed(2)})`; ctx.fill();
+  });
 
-  // Graticule
-  ctx.strokeStyle='rgba(30,100,200,0.12)'; ctx.lineWidth=0.5;
-  for (let lat=-80; lat<=80; lat+=20) {
-    const pts=[]; for(let ln=-180;ln<=180;ln+=3) pts.push([lat,ln]);
-    drawGratLine(pts);
-  }
-  for (let lon=-180; lon<180; lon+=20) {
-    const pts=[]; for(let lt=-90;lt<=90;lt+=3) pts.push([lt,lon]);
-    drawGratLine(pts);
-  }
+  const gG=ctx.createRadialGradient(cx-R*.3,cy-R*.3,R*.05,cx,cy,R);
+  gG.addColorStop(0,'#102468'); gG.addColorStop(0.55,'#060f38'); gG.addColorStop(1,'#020818');
+  ctx.beginPath(); ctx.arc(cx,cy,R,0,Math.PI*2); ctx.fillStyle=gG; ctx.fill();
 
-  // Land
-  if (window._geo) {
-    window._geo.features.forEach(f => {
-      const geom=f.geometry;
-      const polys=geom.type==='Polygon'?[geom.coordinates]:geom.coordinates;
-      polys.forEach(poly => {
-        poly.forEach(ring => {
-          ctx.beginPath(); let first=true;
-          ring.forEach(([lon,lat]) => {
-            const p=project(lat,lon);
-            if(!p.visible){first=true;return;}
-            first?ctx.moveTo(p.sx,p.sy):ctx.lineTo(p.sx,p.sy); first=false;
-          });
-          ctx.closePath();
-          ctx.fillStyle='rgba(0,80,200,0.18)'; ctx.fill();
-          ctx.strokeStyle='rgba(0,172,105,0.3)'; ctx.lineWidth=0.5; ctx.stroke();
-        });
-      });
+  ctx.strokeStyle='rgba(40,110,220,0.13)'; ctx.lineWidth=1;
+  for(let lt=-80;lt<=80;lt+=20){ctx.beginPath();let f=true;for(let ln=-180;ln<=180;ln+=3){const p=project(lt,ln);if(!p.visible){f=true;continue;}f?ctx.moveTo(p.sx,p.sy):ctx.lineTo(p.sx,p.sy);f=false;}ctx.stroke();}
+  for(let ln=-180;ln<180;ln+=20){ctx.beginPath();let f=true;for(let lt=-90;lt<=90;lt+=3){const p=project(lt,ln);if(!p.visible){f=true;continue;}f?ctx.moveTo(p.sx,p.sy):ctx.lineTo(p.sx,p.sy);f=false;}ctx.stroke();}
+
+  if(geo){
+    geo.features.forEach(f=>{
+      const geom=f.geometry,polys=geom.type==='Polygon'?[geom.coordinates]:geom.coordinates;
+      polys.forEach(poly=>poly.forEach(ring=>{
+        ctx.beginPath(); let first=true;
+        ring.forEach(([ln,lt])=>{const p=project(lt,ln);if(!p.visible){first=true;return;}first?ctx.moveTo(p.sx,p.sy):ctx.lineTo(p.sx,p.sy);first=false;});
+        ctx.closePath();
+        ctx.fillStyle='rgba(0,90,210,0.22)'; ctx.fill();
+        ctx.strokeStyle='rgba(0,172,105,0.4)'; ctx.lineWidth=0.8; ctx.stroke();
+      }));
     });
   }
 
-  // Atmosphere
-  const atm=ctx.createRadialGradient(cx,cy,R*0.88,cx,cy,R*1.15);
-  atm.addColorStop(0,'rgba(0,100,255,0.0)'); atm.addColorStop(0.4,'rgba(0,120,255,0.12)');
-  atm.addColorStop(0.7,'rgba(0,172,105,0.08)'); atm.addColorStop(1,'rgba(0,0,0,0)');
-  ctx.beginPath(); ctx.arc(cx,cy,R*1.15,0,Math.PI*2); ctx.fillStyle=atm; ctx.fill();
+  const atm=ctx.createRadialGradient(cx,cy,R*.86,cx,cy,R*1.14);
+  atm.addColorStop(0,'rgba(0,80,220,0.0)'); atm.addColorStop(0.4,'rgba(0,130,255,0.15)');
+  atm.addColorStop(0.75,'rgba(0,172,105,0.1)'); atm.addColorStop(1,'rgba(0,0,0,0)');
+  ctx.beginPath(); ctx.arc(cx,cy,R*1.14,0,Math.PI*2); ctx.fillStyle=atm; ctx.fill();
 
   ctx.beginPath(); ctx.arc(cx,cy,R,0,Math.PI*2);
-  ctx.strokeStyle='rgba(0,172,105,0.2)'; ctx.lineWidth=1.5; ctx.stroke();
+  ctx.strokeStyle='rgba(0,172,105,0.3)'; ctx.lineWidth=3; ctx.stroke();
 
-  const spec=ctx.createRadialGradient(cx-R*0.35,cy-R*0.35,0,cx-R*0.2,cy-R*0.2,R*0.55);
-  spec.addColorStop(0,'rgba(100,160,255,0.09)'); spec.addColorStop(1,'rgba(0,0,0,0)');
+  const spec=ctx.createRadialGradient(cx-R*.38,cy-R*.38,0,cx-R*.22,cy-R*.22,R*.52);
+  spec.addColorStop(0,'rgba(120,170,255,0.12)'); spec.addColorStop(1,'rgba(0,0,0,0)');
   ctx.beginPath(); ctx.arc(cx,cy,R,0,Math.PI*2); ctx.fillStyle=spec; ctx.fill();
 
-  // Markers
-  const mx=window._mx||-999, my=window._my||-999;
-  let hovered=null;
-
-  OFFICES.forEach(o => {
-    const p=project(o.lat,o.lon);
-    if(!p.visible) return;
-    const dx=mx-p.sx, dy=my-p.sy;
-    const isHov=Math.sqrt(dx*dx+dy*dy)<16;
-    if(isHov) hovered=o;
-    const pulse=1+0.18*Math.sin(pulseT+o.lat);
-
-    ctx.beginPath(); ctx.arc(p.sx,p.sy,(isHov?18:13)*pulse,0,Math.PI*2);
-    ctx.strokeStyle=`rgba(0,172,105,${isHov?0.4:0.18})`; ctx.lineWidth=1; ctx.stroke();
-
-    ctx.beginPath(); ctx.arc(p.sx,p.sy,isHov?9:7,0,Math.PI*2);
-    ctx.fillStyle=isHov?'rgba(0,22,100,0.9)':'rgba(0,10,50,0.8)';
-    ctx.strokeStyle=isHov?'#00ac69':'rgba(0,172,105,0.75)';
-    ctx.lineWidth=isHov?2:1.5; ctx.fill(); ctx.stroke();
-
-    ctx.beginPath(); ctx.arc(p.sx,p.sy,isHov?4.5:3.5,0,Math.PI*2);
+  OFFICES.forEach(o=>{
+    const p=project(o.lat,o.lon); if(!p.visible) return;
+    const pulse=1+0.2*Math.sin(pulseT+o.lat*0.3);
+    ctx.beginPath(); ctx.arc(p.sx,p.sy,28*pulse,0,Math.PI*2);
+    ctx.strokeStyle='rgba(0,172,105,0.22)'; ctx.lineWidth=2; ctx.stroke();
+    ctx.beginPath(); ctx.arc(p.sx,p.sy,13,0,Math.PI*2);
+    ctx.fillStyle='rgba(0,10,55,0.92)'; ctx.strokeStyle='#00ac69'; ctx.lineWidth=2.5; ctx.fill(); ctx.stroke();
+    ctx.beginPath(); ctx.arc(p.sx,p.sy,6,0,Math.PI*2);
     ctx.fillStyle='#00ac69'; ctx.fill();
-
-    ctx.font=`${isHov?600:500} ${isHov?13:12}px 'Inter Tight',Inter,sans-serif`;
-    ctx.fillStyle=isHov?'#fff':'rgba(255,255,255,0.75)';
-    ctx.textAlign='left';
-    ctx.fillText(o.country, p.sx+14, p.sy+4);
+    ctx.font='bold 22px Inter,sans-serif';
+    ctx.fillStyle='rgba(0,0,0,0.55)'; ctx.textAlign='left'; ctx.fillText(o.country,p.sx+20,p.sy+9);
+    ctx.fillStyle='rgba(255,255,255,0.92)'; ctx.fillText(o.country,p.sx+18,p.sy+7);
   });
 
-  if(hovered){
-    tt.textContent=hovered.country;
-    tt.style.display='block'; tt.style.left=(mx+16)+'px'; tt.style.top=(my-14)+'px';
-  } else { tt.style.display='none'; }
-
-  if(autoRotate) lon0 -= 0.15;
-  requestAnimationFrame(drawFrame);
+  ctx.font='700 28px Inter,sans-serif'; ctx.textAlign='center';
+  ctx.fillStyle='rgba(0,172,105,0.6)'; ctx.fillText('UNLIMITIFY',cx,H-44);
 }
 
-// Mouse/touch
-canvas.addEventListener('mousedown', e => { dragging=true; lastX=e.clientX; lastY=e.clientY; autoRotate=false; clearTimeout(autoRotateTimeout); });
-window.addEventListener('mouseup', () => { dragging=false; autoRotateTimeout=setTimeout(()=>autoRotate=true,4000); });
-window.addEventListener('mousemove', e => {
-  const rect=canvas.getBoundingClientRect();
-  window._mx=e.clientX-rect.left; window._my=e.clientY-rect.top;
-  if(dragging){
-    lon0 -= (e.clientX-lastX)*0.3;
-    lat0 += (e.clientY-lastY)*0.3;
-    lat0=Math.max(-80,Math.min(80,lat0));
-    lastX=e.clientX; lastY=e.clientY;
+function previewLoop(){
+  if(exporting) return;
+  pulseT+=0.04; lon0-=0.2; draw();
+  requestAnimationFrame(previewLoop);
+}
+
+fetch('https://cdn.jsdelivr.net/npm/world-atlas@2/countries-110m.json')
+  .then(r=>r.json())
+  .then(topo=>{
+    geo=topojson.feature(topo,topo.objects.countries);
+    statusEl.textContent='✓ Ready — click Export to generate the video';
+    btn.disabled=false;
+    previewLoop();
+  });
+
+btn.addEventListener('click',()=>{
+  if(exporting) return;
+  if(!canvas.captureStream||!window.MediaRecorder){
+    statusEl.textContent='⚠️ Use Chrome or Edge.'; return;
   }
+  const mime=MediaRecorder.isTypeSupported('video/webm;codecs=vp9')?'video/webm;codecs=vp9':'video/webm';
+  exporting=true; btn.disabled=true;
+  barWrap.style.display='block';
+  statusEl.textContent='Recording... do not close this tab';
+
+  const FPS=30, TOTAL=300; // 10s at 30fps
+  const stream=canvas.captureStream(FPS);
+  const rec=new MediaRecorder(stream,{mimeType:mime,videoBitsPerSecond:8000000});
+  const chunks=[];
+  rec.ondataavailable=e=>{if(e.data.size>0)chunks.push(e.data);};
+  rec.onstop=()=>{
+    const blob=new Blob(chunks,{type:mime});
+    const url=URL.createObjectURL(blob);
+    const a=document.createElement('a'); a.href=url; a.download='unlimitify-globe.webm'; a.click();
+    statusEl.textContent='✓ Done! Insert in PowerPoint: Insert → Video → This Device';
+    barEl.style.width='100%'; btn.disabled=false; exporting=false;
+    previewLoop();
+  };
+
+  const startLon=lon0, startPulse=pulseT;
+  let frame=0;
+  rec.start();
+
+  function tick(){
+    if(frame>=TOTAL){rec.stop();return;}
+    pulseT=startPulse+frame*0.04;
+    lon0=startLon-frame*(360/TOTAL);
+    draw();
+    barEl.style.width=((frame/TOTAL)*100).toFixed(0)+'%';
+    statusEl.textContent=`Recording... ${Math.round((frame/TOTAL)*100)}%`;
+    frame++;
+    requestAnimationFrame(tick);
+  }
+  tick();
 });
-canvas.addEventListener('wheel', e => {
-  zoom*=e.deltaY>0?0.93:1.07; zoom=Math.max(0.5,Math.min(2.8,zoom));
-  R=Math.min(W,H)*0.36*zoom;
-},{passive:true});
-canvas.addEventListener('touchstart',e=>{dragging=true;lastX=e.touches[0].clientX;lastY=e.touches[0].clientY;autoRotate=false;clearTimeout(autoRotateTimeout);},{passive:true});
-canvas.addEventListener('touchend',()=>{dragging=false;autoRotateTimeout=setTimeout(()=>autoRotate=true,4000);});
-canvas.addEventListener('touchmove',e=>{
-  if(!dragging)return;
-  lon0-=(e.touches[0].clientX-lastX)*0.3;
-  lat0+=(e.touches[0].clientY-lastY)*0.3;
-  lat0=Math.max(-80,Math.min(80,lat0));
-  lastX=e.touches[0].clientX;lastY=e.touches[0].clientY;
-},{passive:true});
-
-// Load land
-const s1=document.createElement('script');
-s1.src='https://cdn.jsdelivr.net/npm/topojson-client@3/dist/topojson-client.min.js';
-s1.onload=()=>{ fetch('https://cdn.jsdelivr.net/npm/world-atlas@2/countries-110m.json').then(r=>r.json()).then(topo=>{ window._geo=topojson.feature(topo,topo.objects.countries); }); };
-document.head.appendChild(s1);
-
-drawFrame();
 </script>
 </body>
 </html>
