@@ -146,7 +146,7 @@ btn.addEventListener('click',()=>{
   barWrap.style.display='block';
   statusEl.textContent='Recording... do not close this tab';
 
-  const FPS=30, TOTAL=300; // 10s at 30fps
+  const FPS=30, TOTAL=600; // 20s at 30fps, slow rotation
   const stream=canvas.captureStream(FPS);
   const rec=new MediaRecorder(stream,{mimeType:mime,videoBitsPerSecond:8000000});
   const chunks=[];
@@ -167,7 +167,7 @@ btn.addEventListener('click',()=>{
   function tick(){
     if(frame>=TOTAL){rec.stop();return;}
     pulseT=startPulse+frame*0.04;
-    lon0=startLon-frame*(360/TOTAL);
+    lon0=startLon-frame*(360/TOTAL)*0.6;
     draw();
     barEl.style.width=((frame/TOTAL)*100).toFixed(0)+'%';
     statusEl.textContent=`Recording... ${Math.round((frame/TOTAL)*100)}%`;
